@@ -2576,11 +2576,60 @@ namespace Listenarr.Api.Services
             }
         }
 
+        /// <summary>
+        /// Simplifies a complex search query for MyAnonamouse by extracting key terms.
+        /// Removes common suffixes like "A Novel", narrator names with "et al.", and excessive metadata.
+        /// </summary>
+        private string SimplifyQueryForMyAnonamouse(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query))
+                return query;
+
+            var simplified = query;
+
+            // Remove common book suffixes
+            var suffixesToRemove = new[] { ": A Novel", " - A Novel", ", A Novel", ": A Memoir", " - A Memoir", ": A Thriller", " - A Thriller" };
+            foreach (var suffix in suffixesToRemove)
+            {
+                var idx = simplified.IndexOf(suffix, StringComparison.OrdinalIgnoreCase);
+                if (idx > 0)
+                    simplified = simplified.Substring(0, idx);
+            }
+
+            // Remove "et al." and everything after it (typically narrator lists)
+            var etAlIdx = simplified.IndexOf("et al.", StringComparison.OrdinalIgnoreCase);
+            if (etAlIdx > 0)
+                simplified = simplified.Substring(0, etAlIdx).Trim().TrimEnd(',');
+
+            // If there's a comma followed by what looks like a narrator name, truncate there
+            // Pattern: "Title Author, Narrator Name" - keep just "Title Author"
+            var parts = simplified.Split(',');
+            if (parts.Length > 1)
+            {
+                // Keep only the first part (title + author) unless it's very short
+                var firstPart = parts[0].Trim();
+                if (firstPart.Length > 10)
+                    simplified = firstPart;
+            }
+
+            // Limit to reasonable length (MaM works better with shorter queries)
+            var words = simplified.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length > 6)
+            {
+                simplified = string.Join(" ", words.Take(6));
+            }
+
+            _logger.LogInformation("Simplified MaM query from '{Original}' to '{Simplified}'", query, simplified);
+            return simplified.Trim();
+        }
+
         private async Task<List<SearchResult>> SearchMyAnonamouseAsync(Indexer indexer, string query, string? category)
         {
             try
             {
-                _logger.LogInformation("Searching MyAnonamouse for: {Query}", query);
+                // Simplify the query for better MaM results
+                var simplifiedQuery = SimplifyQueryForMyAnonamouse(query);
+                _logger.LogInformation("Searching MyAnonamouse for: {Query}", simplifiedQuery);
 
                 // Parse mam_id from AdditionalSettings (robust: case-insensitive and nested)
                 var mamId = MyAnonamouseHelper.TryGetMamId(indexer.AdditionalSettings);
@@ -2662,7 +2711,7 @@ namespace Listenarr.Api.Services
                 formPairs.Add(new KeyValuePair<string, string>("description", string.Empty));
 
                 // tor[text] is the search query (example uses 'mp3 m4a')
-                formPairs.Add(new KeyValuePair<string, string>("tor[text]", query ?? string.Empty));
+                formPairs.Add(new KeyValuePair<string, string>("tor[text]", simplifiedQuery ?? string.Empty));
 
                 // Preserve audiobook filtering if available: include main_cat
                 formPairs.Add(new KeyValuePair<string, string>("tor[main_cat][]", "13"));
@@ -2872,6 +2921,33 @@ namespace Listenarr.Api.Services
                         var tags = item.TryGetProperty("tags", out var tagsElem) ? tagsElem.GetString() : "";
                         var description = item.TryGetProperty("description", out var descElem) ? descElem.GetString() : "";
 
+                        // Parse freeleech status from "fl" field (true/false or 1/0)
+                        var freeleech = false;
+                        if (item.TryGetProperty("fl", out var flElem))
+                        {
+                            if (flElem.ValueKind == JsonValueKind.True)
+                                freeleech = true;
+                            else if (flElem.ValueKind == JsonValueKind.String)
+                                freeleech = flElem.GetString()?.ToLower() == "true" || flElem.GetString() == "1";
+                            else if (flElem.ValueKind == JsonValueKind.Number)
+                                freeleech = flElem.GetInt32() == 1;
+                        }
+                        // Also check "free" and "freeleech" field names
+                        if (!freeleech && item.TryGetProperty("free", out flElem))
+                        {
+                            if (flElem.ValueKind == JsonValueKind.True)
+                                freeleech = true;
+                            else if (flElem.ValueKind == JsonValueKind.Number)
+                                freeleech = flElem.GetInt32() == 1;
+                        }
+                        if (!freeleech && item.TryGetProperty("freeleech", out flElem))
+                        {
+                            if (flElem.ValueKind == JsonValueKind.True)
+                                freeleech = true;
+                            else if (flElem.ValueKind == JsonValueKind.Number)
+                                freeleech = flElem.GetInt32() == 1;
+                        }
+
                         if (string.IsNullOrEmpty(title))
                             continue;
 
@@ -2975,7 +3051,8 @@ namespace Listenarr.Api.Services
                             // Use MyAnonamouse public item page pattern: https://myanonamouse.net/t/{id}
                             ResultUrl = !string.IsNullOrEmpty(id) ? $"https://myanonamouse.net/t/{Uri.EscapeDataString(id)}" : indexer.Url,
                             MagnetLink = "",
-                            NzbUrl = ""
+                            NzbUrl = "",
+                            Freeleech = freeleech
                         };
                         result.IndexerId = indexer.Id;
                         result.IndexerImplementation = indexer.Implementation;

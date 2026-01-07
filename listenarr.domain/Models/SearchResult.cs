@@ -65,6 +65,8 @@ namespace Listenarr.Domain.Models
         public int Score { get; set; }
         // Tracks which metadata API was used to enrich this result (e.g., "Audimeta", "Audnexus", "Audible (Scraped)")
         public string? MetadataSource { get; set; }
+        // Indicates if this is a freeleech torrent (doesn't count against ratio)
+        public bool Freeleech { get; set; }
     }
 
     public class SearchAndDownloadResult

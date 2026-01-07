@@ -30,6 +30,7 @@ export interface SearchResult {
   isEnriched?: boolean
   score?: number
   metadataSource?: string // Which metadata API enriched this result (e.g., "Audimeta", "Audnexus")
+  freeleech?: boolean // Indicates if this is a freeleech torrent
 }
 
 export interface Download {

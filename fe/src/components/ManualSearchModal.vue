@@ -133,9 +133,14 @@
                   class="result-row"
                 >
                   <td class="col-source">
-                    <span :class="['source-badge', getSourceType(result)]">
-                      {{ getSourceType(result) }}
-                    </span>
+                    <div class="source-cell">
+                      <span :class="['source-badge', getSourceType(result)]">
+                        {{ getSourceType(result) }}
+                      </span>
+                      <span v-if="result.freeleech" class="freeleech-badge" title="Freeleech - does not count against ratio">
+                        FL
+                      </span>
+                    </div>
                   </td>
                   <td class="col-age">{{ formatAge(result.publishedDate) }}</td>
                   <td class="col-title">
@@ -1010,6 +1015,25 @@ function getScoreClass(score: number): string {
 .source-badge.usenet {
   background-color: #3498db;
   color: white;
+}
+
+.source-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  align-items: flex-start;
+}
+
+.freeleech-badge {
+  display: inline-block;
+  padding: 0.15rem 0.4rem;
+  border-radius: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background-color: #f39c12;
+  color: #000;
+  letter-spacing: 0.5px;
 }
 
 .title-cell {

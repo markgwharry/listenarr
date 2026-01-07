@@ -25,8 +25,8 @@ RUN dotnet build "Listenarr.Api.csproj" -c Release -o /app/build
 
 FROM build AS publish
 RUN dotnet publish "Listenarr.Api.csproj" -c Release -o /app/publish /p:UseAppHost=false
-# Pre-install Playwright browsers to avoid runtime download delays
-RUN cd /app/publish && bash playwright.sh install
+# Pre-install Playwright browsers to avoid runtime download delays (skip if script not present)
+RUN cd /app/publish && if [ -f playwright.sh ]; then bash playwright.sh install; else echo "playwright.sh not found, skipping"; fi
 
 FROM base AS final
 WORKDIR /app

@@ -425,7 +425,24 @@ namespace Listenarr.Api.Services.Adapters
         private static string BuildBaseUrl(DownloadClientConfiguration client)
         {
             var scheme = client.UseSSL ? "https" : "http";
-            return $"{scheme}://{client.Host}:{client.Port}/transmission/rpc";
+            // Support custom RPC path via Settings["rpcPath"] (e.g., "/username/transmission/rpc" for Feral Hosting)
+            string? rpcPath = null;
+            if (client.Settings != null && client.Settings.TryGetValue("rpcPath", out var rpcPathObj))
+            {
+                rpcPath = rpcPathObj?.ToString();
+            }
+            if (string.IsNullOrWhiteSpace(rpcPath))
+            {
+                rpcPath = "/transmission/rpc";
+            }
+            else
+            {
+                rpcPath = rpcPath.TrimEnd('/');
+            }
+            // Ensure path starts with /
+            if (!rpcPath.StartsWith("/"))
+                rpcPath = "/" + rpcPath;
+            return $"{scheme}://{client.Host}:{client.Port}{rpcPath}";
         }
 
         private static AuthenticationHeaderValue? BuildAuthHeader(DownloadClientConfiguration client)
